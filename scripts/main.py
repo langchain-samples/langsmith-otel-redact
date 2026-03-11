@@ -1,4 +1,5 @@
 import os
+import random
 import time
 
 from dotenv import load_dotenv
@@ -21,9 +22,14 @@ from opentelemetry.sdk.metrics.export import PeriodicExportingMetricReader
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
 
-# Traces
+project_name = os.environ.get("LANGSMITH_PROJECT", "langsmith-otel")
+
+# Traces — pass Langsmith-Project header so the collector can forward it
 trace_provider = TracerProvider()
-otlp_trace_exporter = OTLPSpanExporter(endpoint="http://localhost:4318/v1/traces")
+otlp_trace_exporter = OTLPSpanExporter(
+    endpoint="http://localhost:4318/v1/traces",
+    headers={"Langsmith-Project": project_name},
+)
 trace_provider.add_span_processor(BatchSpanProcessor(otlp_trace_exporter))
 trace.set_tracer_provider(trace_provider)
 
@@ -50,6 +56,20 @@ total_token_counter = meter.create_counter(
     unit="token",
 )
 
+feedback_meter = metrics.get_meter("langchain.feedback")
+thumbs_up_counter = feedback_meter.create_counter(
+    "langchain.feedback.thumbs_up",
+    description="Number of thumbs up feedback",
+)
+thumbs_down_counter = feedback_meter.create_counter(
+    "langchain.feedback.thumbs_down",
+    description="Number of thumbs down feedback",
+)
+feedback_total_counter = feedback_meter.create_counter(
+    "langchain.feedback.total",
+    description="Total feedback count",
+)
+
 prompt = ChatPromptTemplate.from_template("Tell me a joke about {topic}")
 model = ChatOpenAI()
 chain = prompt | model
@@ -67,12 +87,21 @@ for idx in range(10):
         attrs = {
             "gen_ai.system": "openai",
             "gen_ai.request.model": result.response_metadata.get("model_name", "unknown"),
-            "langsmith.metadata.LANGSMITH_PROJECT": os.environ.get("LANGSMITH_PROJECT", ""),
+            "langsmith.metadata.LANGSMITH_PROJECT": project_name,
         }
         if usage:
             input_token_counter.add(usage.get("prompt_tokens", 0), attrs)
             output_token_counter.add(usage.get("completion_tokens", 0), attrs)
             total_token_counter.add(usage.get("total_tokens", 0), attrs)
+
+        # Simulate user feedback: 70% thumbs up, 30% thumbs down
+        feedback_total_counter.add(1, attrs)
+        if random.random() < 0.7:
+            thumbs_up_counter.add(1, attrs)
+            print(f"  👍 Feedback: thumbs up")
+        else:
+            thumbs_down_counter.add(1, attrs)
+            print(f"  👎 Feedback: thumbs down")
 
         time.sleep(1)
 
