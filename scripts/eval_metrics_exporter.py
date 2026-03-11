@@ -54,8 +54,8 @@ def poll_feedback(project_name: str):
         return
 
     for key, stats in feedback_stats.items():
-        score = stats.get("avg", 0.0) if isinstance(stats, dict) else 0.0
-        count = stats.get("n", 0) if isinstance(stats, dict) else 0
+        score = (stats.get("avg") or 0.0) if isinstance(stats, dict) else 0.0
+        count = (stats.get("n") or 0) if isinstance(stats, dict) else 0
 
         metric_attrs = {
             "langsmith.metadata.LANGSMITH_PROJECT": project_name,

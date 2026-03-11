@@ -4,7 +4,7 @@ Usage:
     uv run main.py single-project   # single-project OTel traces + metrics
     uv run main.py multi-project    # multi-project demo with evaluators
     uv run main.py teardown         # clean up multi-project demo
-    uv run main.py poller           # poll evaluator scores → Prometheus
+    uv run main.py eval-metrics     # poll evaluator scores → Prometheus
 """
 
 import runpy
@@ -14,7 +14,7 @@ COMMANDS = {
     "single-project": ("scripts/single_project.py", "Single-project OTel traces and metrics"),
     "multi-project": ("scripts/multi_project.py", "Multi-project demo with online evaluators"),
     "teardown": ("scripts/multi_project.py", "Tear down demo projects and evaluators"),
-    "poller": ("scripts/eval_metrics_exporter.py", "Poll evaluator scores to Prometheus"),
+    "eval-metrics": ("scripts/eval_metrics_exporter.py", "Poll evaluator scores to Prometheus"),
 }
 
 
