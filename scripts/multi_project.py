@@ -337,4 +337,4 @@ if __name__ == "__main__":
     print("\nNext steps:")
     print("  1. uv run main.py poller                # export evaluator scores to Prometheus")
     print("  2. http://localhost:3000                 # Grafana dashboard")
-    print("  3. uv run scripts/setup_demo.py teardown # clean up when done")
+    print("  3. uv run main.py teardown               # clean up when done")

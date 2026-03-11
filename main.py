@@ -1,19 +1,19 @@
 """Entrypoint for LangSmith OTel demos.
 
 Usage:
-    uv run main.py otel       # single-project OTel traces + metrics
-    uv run main.py demo       # multi-project demo with evaluators
-    uv run main.py teardown   # clean up demo projects
-    uv run main.py poller     # poll evaluator scores → Prometheus
+    uv run main.py single-project   # single-project OTel traces + metrics
+    uv run main.py multi-project    # multi-project demo with evaluators
+    uv run main.py teardown         # clean up multi-project demo
+    uv run main.py poller           # poll evaluator scores → Prometheus
 """
 
 import runpy
 import sys
 
 COMMANDS = {
-    "otel": ("scripts/otel_demo.py", "Single-project OTel traces and metrics"),
-    "demo": ("scripts/setup_demo.py", "Multi-project demo with online evaluators"),
-    "teardown": ("scripts/setup_demo.py", "Tear down demo projects and evaluators"),
+    "single-project": ("scripts/single_project.py", "Single-project OTel traces and metrics"),
+    "multi-project": ("scripts/multi_project.py", "Multi-project demo with online evaluators"),
+    "teardown": ("scripts/multi_project.py", "Tear down demo projects and evaluators"),
     "poller": ("scripts/eval_metrics_exporter.py", "Poll evaluator scores to Prometheus"),
 }
 
@@ -25,7 +25,7 @@ def main():
         print("Usage: uv run main.py <command>\n")
         print("Commands:")
         for name, (_, desc) in COMMANDS.items():
-            print(f"  {name:<12} {desc}")
+            print(f"  {name:<16} {desc}")
         sys.exit(0)
 
     if cmd not in COMMANDS:
