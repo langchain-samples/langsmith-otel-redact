@@ -271,11 +271,11 @@
         },
         "overrides": [
           {
-            "matcher": { "id": "byRegexp", "options": "/👍.*/" },
+            "matcher": { "id": "byRegexp", "options": "/Up.*/" },
             "properties": [{ "id": "color", "value": { "fixedColor": "green", "mode": "fixed" } }]
           },
           {
-            "matcher": { "id": "byRegexp", "options": "/👎.*/" },
+            "matcher": { "id": "byRegexp", "options": "/Down.*/" },
             "properties": [{ "id": "color", "value": { "fixedColor": "red", "mode": "fixed" } }]
           }
         ]
@@ -283,12 +283,12 @@
       "targets": [
         {
           "expr": "rate(langchain_feedback_thumbs_up_total{langsmith_metadata_LANGSMITH_PROJECT=~\"$project\"}[1m])",
-          "legendFormat": "👍 {{langsmith_metadata_LANGSMITH_PROJECT}}",
+          "legendFormat": "Up ({{langsmith_metadata_LANGSMITH_PROJECT}})",
           "refId": "A"
         },
         {
           "expr": "rate(langchain_feedback_thumbs_down_total{langsmith_metadata_LANGSMITH_PROJECT=~\"$project\"}[1m])",
-          "legendFormat": "👎 {{langsmith_metadata_LANGSMITH_PROJECT}}",
+          "legendFormat": "Down ({{langsmith_metadata_LANGSMITH_PROJECT}})",
           "refId": "B"
         }
       ]

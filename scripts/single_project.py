@@ -98,10 +98,10 @@ for idx in range(10):
         feedback_total_counter.add(1, attrs)
         if random.random() < 0.7:
             thumbs_up_counter.add(1, attrs)
-            print(f"  👍 Feedback: thumbs up")
+            print(f"  Feedback: thumbs up")
         else:
             thumbs_down_counter.add(1, attrs)
-            print(f"  👎 Feedback: thumbs down")
+            print(f"  Feedback: thumbs down")
 
         time.sleep(1)
 
