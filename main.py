@@ -14,7 +14,7 @@ COMMANDS = {
     "otel": ("scripts/otel_demo.py", "Single-project OTel traces and metrics"),
     "demo": ("scripts/setup_demo.py", "Multi-project demo with online evaluators"),
     "teardown": ("scripts/setup_demo.py", "Tear down demo projects and evaluators"),
-    "poller": ("scripts/feedback_poller.py", "Poll evaluator scores to Prometheus"),
+    "poller": ("scripts/eval_metrics_exporter.py", "Poll evaluator scores to Prometheus"),
 }
 
 
