@@ -6,6 +6,21 @@ receivers:
       http:
         endpoint: 0.0.0.0:4318
 
+connectors:
+  spanmetrics:
+    histogram:
+      explicit:
+        buckets: [5ms, 10ms, 25ms, 50ms, 100ms, 250ms, 500ms, 1s, 2.5s, 5s, 10s]
+    dimensions:
+      - name: gen_ai.system
+      - name: gen_ai.request.model
+      - name: gen_ai.operation.name
+      - name: langsmith.metadata.LANGSMITH_PROJECT
+    exemplars:
+      enabled: true
+    namespace: langchain
+    metrics_flush_interval: 5s
+
 processors:
   batch:
   transform/mask_llm_output:
@@ -18,7 +33,7 @@ processors:
 
 exporters:
   debug:
-    verbosity: detailed
+    verbosity: normal
   otlphttp/langsmith:
     endpoint: "https://api.smith.langchain.com/otel"
     headers:
@@ -26,13 +41,18 @@ exporters:
       Langsmith-Project: "langsmith-otel"
   file:
     path: /etc/otelcol-contrib/logs/collector.log
+  prometheus:
+    endpoint: 0.0.0.0:8889
 
 service:
   pipelines:
     traces:
       receivers: [otlp]
       processors: [batch, transform/mask_llm_output]
-      exporters: [debug, otlphttp/langsmith, file]
+      exporters: [debug, otlphttp/langsmith, file, spanmetrics]
+    metrics:
+      receivers: [otlp, spanmetrics]
+      exporters: [prometheus, debug]
   telemetry:
     logs:
       level: "info"
