@@ -23,13 +23,23 @@ connectors:
 
 processors:
   batch:
-  transform/mask_llm_output:
+  transform/redact_pii:
       error_mode: ignore
       trace_statements:
         - context: span
           statements:
-            # Match everything in the string and replace with REDACTED
-            - replace_pattern(attributes["gen_ai.completion"], ".*", "REDACTED")
+            # Redact email addresses
+            - replace_pattern(attributes["gen_ai.completion"], "[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}", "[REDACTED_EMAIL]")
+            - replace_pattern(attributes["gen_ai.prompt"], "[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}", "[REDACTED_EMAIL]")
+            # Redact US phone numbers (e.g. 123-456-7890, (123) 456-7890, +1 123 456 7890)
+            - replace_pattern(attributes["gen_ai.completion"], "(\\+?1[\\s.-]?)?(\\(?\\d{3}\\)?[\\s.-]?)\\d{3}[\\s.-]?\\d{4}", "[REDACTED_PHONE]")
+            - replace_pattern(attributes["gen_ai.prompt"], "(\\+?1[\\s.-]?)?(\\(?\\d{3}\\)?[\\s.-]?)\\d{3}[\\s.-]?\\d{4}", "[REDACTED_PHONE]")
+            # Redact SSNs (e.g. 123-45-6789)
+            - replace_pattern(attributes["gen_ai.completion"], "\\d{3}-\\d{2}-\\d{4}", "[REDACTED_SSN]")
+            - replace_pattern(attributes["gen_ai.prompt"], "\\d{3}-\\d{2}-\\d{4}", "[REDACTED_SSN]")
+            # Redact credit card numbers (13-19 digits, optionally separated by spaces or dashes)
+            - replace_pattern(attributes["gen_ai.completion"], "\\b(?:\\d[\\s-]?){13,19}\\b", "[REDACTED_CC]")
+            - replace_pattern(attributes["gen_ai.prompt"], "\\b(?:\\d[\\s-]?){13,19}\\b", "[REDACTED_CC]")
 
 exporters:
   debug:
@@ -48,7 +58,7 @@ service:
   pipelines:
     traces:
       receivers: [otlp]
-      processors: [batch, transform/mask_llm_output]
+      processors: [batch, transform/redact_pii]
       exporters: [debug, otlphttp/langsmith, file, spanmetrics]
     metrics:
       receivers: [otlp, spanmetrics]
