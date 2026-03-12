@@ -1,10 +1,19 @@
+extensions:
+  headers_setter:
+    headers:
+      - action: upsert
+        key: Langsmith-Project
+        from_context: Langsmith-Project
+
 receivers:
   otlp:
     protocols:
       grpc:
         endpoint: 0.0.0.0:4317
+        include_metadata: true
       http:
         endpoint: 0.0.0.0:4318
+        include_metadata: true
 
 connectors:
   spanmetrics:
@@ -23,6 +32,8 @@ connectors:
 
 processors:
   batch:
+    metadata_keys: [Langsmith-Project]
+    metadata_cardinality_limit: 10
   transform/redact_pii:
       error_mode: ignore
       trace_statements:
@@ -48,13 +59,15 @@ exporters:
     endpoint: "https://api.smith.langchain.com/otel"
     headers:
       x-api-key: "${env:LANGSMITH_API_KEY}"
-      Langsmith-Project: "langsmith-otel"
+    auth:
+      authenticator: headers_setter
   file:
     path: /etc/otelcol-contrib/logs/collector.log
   prometheus:
     endpoint: 0.0.0.0:8889
 
 service:
+  extensions: [headers_setter]
   pipelines:
     traces:
       receivers: [otlp]

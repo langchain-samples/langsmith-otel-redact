@@ -1,83 +1,46 @@
-import os
-import time
+"""Entrypoint for LangSmith OTel demos.
 
-from dotenv import load_dotenv
+Usage:
+    uv run main.py single-project   # single-project OTel traces + metrics
+    uv run main.py multi-project    # multi-project demo with evaluators
+    uv run main.py teardown         # clean up multi-project demo
+    uv run main.py eval-metrics     # poll evaluator scores → Prometheus
+"""
 
-load_dotenv()
+import runpy
+import sys
 
-# Ensure LangSmith exports traces via OTel to the collector
-os.environ.setdefault("LANGSMITH_OTEL_ENABLED", "true")
-os.environ.setdefault("LANGSMITH_TRACING", "true")
-os.environ.setdefault("LANGSMITH_OTEL_ONLY", "true")
-os.environ.setdefault("LANGSMITH_PROJECT", "langsmith-otel")
+COMMANDS = {
+    "single-project": ("scripts/single_project.py", "Single-project OTel traces and metrics"),
+    "multi-project": ("scripts/multi_project.py", "Multi-project demo with online evaluators"),
+    "teardown": ("scripts/multi_project.py", "Tear down demo projects and evaluators"),
+    "eval-metrics": ("scripts/eval_metrics_exporter.py", "Poll evaluator scores to Prometheus"),
+}
 
-from langchain_core.prompts import ChatPromptTemplate
-from langchain_openai import ChatOpenAI
-from opentelemetry import metrics, trace
-from opentelemetry.exporter.otlp.proto.http.metric_exporter import OTLPMetricExporter
-from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
-from opentelemetry.sdk.metrics import MeterProvider
-from opentelemetry.sdk.metrics.export import PeriodicExportingMetricReader
-from opentelemetry.sdk.trace import TracerProvider
-from opentelemetry.sdk.trace.export import BatchSpanProcessor
 
-# Traces
-trace_provider = TracerProvider()
-otlp_trace_exporter = OTLPSpanExporter(endpoint="http://localhost:4318/v1/traces")
-trace_provider.add_span_processor(BatchSpanProcessor(otlp_trace_exporter))
-trace.set_tracer_provider(trace_provider)
+def main():
+    cmd = sys.argv[1] if len(sys.argv) > 1 else None
 
-# Metrics
-otlp_metric_exporter = OTLPMetricExporter(endpoint="http://localhost:4318/v1/metrics")
-metric_reader = PeriodicExportingMetricReader(otlp_metric_exporter, export_interval_millis=5000)
-meter_provider = MeterProvider(metric_readers=[metric_reader])
-metrics.set_meter_provider(meter_provider)
+    if not cmd or cmd in ("-h", "--help"):
+        print("Usage: uv run main.py <command>\n")
+        print("Commands:")
+        for name, (_, desc) in COMMANDS.items():
+            print(f"  {name:<16} {desc}")
+        sys.exit(0)
 
-meter = metrics.get_meter("langchain.tokens")
-input_token_counter = meter.create_counter(
-    "langchain.tokens.input",
-    description="Number of input tokens used",
-    unit="token",
-)
-output_token_counter = meter.create_counter(
-    "langchain.tokens.output",
-    description="Number of output tokens used",
-    unit="token",
-)
-total_token_counter = meter.create_counter(
-    "langchain.tokens.total",
-    description="Total tokens used",
-    unit="token",
-)
+    if cmd not in COMMANDS:
+        print(f"Unknown command: {cmd}")
+        print(f"Available: {', '.join(COMMANDS)}")
+        sys.exit(1)
 
-prompt = ChatPromptTemplate.from_template("Tell me a joke about {topic}")
-model = ChatOpenAI()
-chain = prompt | model
+    script = COMMANDS[cmd][0]
+    if cmd == "teardown":
+        sys.argv = [script, "teardown"]
+    else:
+        sys.argv = [script] + sys.argv[2:]
 
-topics = ["programming", "python", "databases", "kubernetes", "machine learning"]
+    runpy.run_path(script, run_name="__main__")
 
-for idx in range(10):
-    for i, topic in enumerate(topics):
-        print(f"[{i+1}/{len(topics)}] Asking about {topic}...")
-        result = chain.invoke({"topic": topic})
-        print(f"  → {result.content[:80]}...")
 
-        # Extract token usage from response metadata and emit as metrics
-        usage = result.response_metadata.get("token_usage", {})
-        attrs = {
-            "gen_ai.system": "openai",
-            "gen_ai.request.model": result.response_metadata.get("model_name", "unknown"),
-            "langsmith.metadata.LANGSMITH_PROJECT": os.environ.get("LANGSMITH_PROJECT", ""),
-        }
-        if usage:
-            input_token_counter.add(usage.get("prompt_tokens", 0), attrs)
-            output_token_counter.add(usage.get("completion_tokens", 0), attrs)
-            total_token_counter.add(usage.get("total_tokens", 0), attrs)
-
-        time.sleep(1)
-
-trace_provider.force_flush()
-trace_provider.shutdown()
-meter_provider.force_flush()
-meter_provider.shutdown()
-print("\nDone! View metrics at http://localhost:3000")
+if __name__ == "__main__":
+    main()
