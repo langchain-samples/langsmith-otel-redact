@@ -1,50 +1,27 @@
 # langsmith-otel-redact
 
-Demonstrates using LangChain with OpenTelemetry to:
-1. **Redact** LLM outputs before forwarding traces to LangSmith
-2. **Derive span metrics** (latency, throughput, error rate) from traces
-3. **Visualize** those metrics in Grafana via Prometheus
+Demonstrates using an OpenTelemetry Collector as a gateway between your LangChain/LangGraph application and LangSmith, enabling PII redaction of traces before they leave your infrastructure.
 
 ## Architecture
 
-```
-┌─────────────────────┐
-│   Python App        │
-│  (LangChain + OTel) │
-└────────┬────────────┘
-         │ OTLP/HTTP :4318
-         ▼
-┌───────────────────────────────────────────────────────┐
-│                  OTel Collector                        │
-│                                                       │
-│  Processors:                                          │
-│    batch → transform/mask_llm_output                  │
-│    (replaces gen_ai.completion with REDACTED)         │
-│                                                       │
-│  Connectors:                                          │
-│    spanmetrics → derives metrics from trace spans     │
-│    (latency histograms, call counts, by model/op)     │
-│                                                       │
-│  Exporters:                                           │
-│  ┌───────────┬──────────────┬──────────┬───────────┐  │
-│  │  debug    │  file        │ otlphttp/│prometheus │  │
-│  │           │  (collector. │ langsmith│ :8889     │  │
-│  │           │   log)       │          │           │  │
-│  └───────────┴──────────────┴──────────┴───────────┘  │
-└──────────────────────┬─────────────────┬──────────────┘
-                       │ OTLP/HTTP       │ /metrics
-                       ▼                 ▼
-            ┌──────────────────┐  ┌──────────────┐
-            │  LangSmith       │  │  Prometheus   │
-            │  (redacted       │  │  :9090        │
-            │   traces)        │  └──────┬───────┘
-            └──────────────────┘         │
-                                         ▼
-                                  ┌──────────────┐
-                                  │  Grafana      │
-                                  │  :3000        │
-                                  └──────────────┘
-```
+![Architecture Diagram](diagram.png)
+
+The OTEL Collector sits between your application and LangSmith, acting as a gateway that:
+1. **Receives** OTLP/HTTP traces from your application on `:4318`
+2. **Redacts** PII (email, phone, SSN, credit card) from `gen_ai.prompt` and `gen_ai.completion` attributes
+3. **Exports** sanitized traces to the LangSmith API via OTLP/HTTP
+
+## Methods
+
+Two example methods are provided, both using the same collector gateway architecture:
+
+### Method 1 — Simple Chain (`method-1/`)
+
+A basic LangChain prompt + LLM chain with explicit OTEL instrumentation in Python code (manual `TracerProvider` and `BatchSpanProcessor` setup).
+
+### Method 2 — Agent with Tools (`method-2/`)
+
+A LangChain agent with `@tool`-decorated functions, using environment-variable-driven OTEL configuration (`OTEL_EXPORTER_OTLP_ENDPOINT`).
 
 ## Prerequisites
 
@@ -55,7 +32,7 @@ Demonstrates using LangChain with OpenTelemetry to:
 
 ## Setup
 
-1. Copy the `.env` file and fill in your API keys:
+Set the following environment variables:
 
 ```
 LANGSMITH_OTEL_ENABLED="true"
@@ -66,20 +43,17 @@ LANGSMITH_PROJECT="<your-langsmith-project>"
 OPENAI_API_KEY="<your-openai-api-key>"
 ```
 
-The `LANGSMITH_API_KEY` variable is passed through to the OTel collector container via docker-compose, where it is used for the `x-api-key` header when exporting to LangSmith.
+The `LANGSMITH_API_KEY` and `LANGSMITH_PROJECT` variables are passed through to the OTEL Collector container via docker-compose, where they are used in the export headers when forwarding traces to LangSmith.
 
 ## Running
 
-### Start the infrastructure
+### Start the collector
+
+From either `method-1/` or `method-2/`:
 
 ```sh
 docker compose up
 ```
-
-This starts:
-- **OTel Collector** — receives traces on `:4318`, exposes metrics on `:8889`
-- **Prometheus** — scrapes collector metrics, available at [localhost:9090](http://localhost:9090)
-- **Grafana** — pre-configured dashboard, available at [localhost:3000](http://localhost:3000) (no login required)
 
 ### Install dependencies
 
@@ -90,37 +64,11 @@ uv sync
 ### Run the application
 
 ```sh
-uv run main.py
+# Method 1
+uv run method-1/tracing-1.py
+
+# Method 2
+uv run method-2/tracing-2.py
 ```
 
-This invokes a LangChain chain across multiple topics. Traces are sent via OTLP to the collector, which:
-1. Redacts the LLM output and forwards traces to LangSmith
-2. Derives span metrics (latency, call count) and exposes them to Prometheus
-
-### View the dashboard
-
-Open [localhost:3000](http://localhost:3000) and navigate to the **LangChain Span Metrics** dashboard.
-
-![LangChain Span Metrics in Grafana](images/metrics.png)
-
-You'll see:
-
-- **Request rate** — calls per second over time
-- **Latency percentiles** — p50/p95/p99 latency by operation
-- **Total calls & error rate** — summary stats
-- **Average latency by operation** — bar gauge
-- **Latency heatmap** — distribution over time
-- **Breakdowns by model and operation** — pie charts
-
-Run `uv run main.py` multiple times to generate more data points.
-
-## Span Metrics
-
-The OTel collector's [spanmetrics connector](https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/main/connector/spanmetricsconnector) automatically derives the following metrics from trace spans:
-
-| Metric | Description |
-|--------|-------------|
-| `langchain_calls_total` | Total number of span calls, labeled by operation and model |
-| `langchain_duration_milliseconds_*` | Latency histogram (bucket/sum/count) for each span |
-
-These are broken down by dimensions: `gen_ai.system`, `gen_ai.request.model`, and `gen_ai.operation.name`.
+Traces are sent via OTLP/HTTP to the collector, which redacts PII and forwards the sanitized traces to LangSmith.

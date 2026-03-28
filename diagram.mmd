@@ -1,0 +1,14 @@
+graph LR
+    App["Application<br/>(LangChain / LangGraph)"]
+
+    subgraph OTEL Collector Gateway [:4318]
+        R["Receiver<br/>OTLP/HTTP"]
+        RP["Transform Processor<br/>PII Redaction<br/>(email, phone, SSN, CC)"]
+        LS["OTLP/HTTP Exporter"]
+    end
+
+    LS_API["LangSmith API<br/>api.smith.langchain.com"]
+
+    App -->|OTLP/HTTP| R
+    R --> RP
+    RP --> LS -->|OTLP/HTTP| LS_API

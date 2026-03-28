@@ -1,0 +1,38 @@
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  batch: {}
+  transform/redact:
+    error_mode: ignore
+    trace_statements:
+      - context: span
+        statements:
+          # - replace_pattern(attributes["gen_ai.completion"], "[\\s\\S]*", "REDACTED")
+          - replace_pattern(attributes["gen_ai.completion"], "[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}", "[REDACTED_EMAIL]")
+          - replace_pattern(attributes["gen_ai.prompt"], "[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}", "[REDACTED_EMAIL]")
+          - replace_pattern(attributes["gen_ai.completion"], "(\\+?1[\\s.-]?)?(\\(?\\d{3}\\)?[\\s.-]?)\\d{3}[\\s.-]?\\d{4}", "[REDACTED_PHONE]")
+          - replace_pattern(attributes["gen_ai.prompt"], "(\\+?1[\\s.-]?)?(\\(?\\d{3}\\)?[\\s.-]?)\\d{3}[\\s.-]?\\d{4}", "[REDACTED_PHONE]")
+          - replace_pattern(attributes["gen_ai.completion"], "\\d{3}-\\d{2}-\\d{4}", "[REDACTED_SSN]")
+          - replace_pattern(attributes["gen_ai.prompt"], "\\d{3}-\\d{2}-\\d{4}", "[REDACTED_SSN]")
+          - replace_pattern(attributes["gen_ai.completion"], "\\b(?:\\d[\\s-]?){13,19}\\b", "[REDACTED_CC]")
+          - replace_pattern(attributes["gen_ai.prompt"], "\\b(?:\\d[\\s-]?){13,19}\\b", "[REDACTED_CC]")
+
+exporters:
+  debug:
+    verbosity: normal
+  otlphttp/langsmith:
+    traces_endpoint: "https://api.smith.langchain.com/otel/v1/traces"
+    headers:
+      x-api-key: "${env:LANGSMITH_API_KEY}"
+      Langsmith-Project: "${env:LANGSMITH_PROJECT}"
+
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [batch, transform/redact]
+      exporters: [debug, otlphttp/langsmith]
